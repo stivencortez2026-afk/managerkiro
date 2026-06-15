@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("admins")
+}
+
+model KiroKey {
+  id           String   @id @default(cuid())
+  label        String
+  encryptedKey String   @map("encrypted_key")
+  creditsTotal Int      @default(1000) @map("credits_total")
+  creditsUsed  Int      @default(0) @map("credits_used")
+  status       String   @default("active") // active, paused, exhausted
+  lastUsedAt   DateTime? @map("last_used_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  requestLogs  RequestLog[]
+
+  @@map("kiro_keys")
+}
+
+model Client {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  status       String   @default("active") // active, suspended
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  clientKeys   ClientKey[]
+
+  @@map("clients")
+}
+
+model ClientKey {
+  id           String    @id @default(cuid())
+  clientId     String?   @map("client_id")
+  label        String
+  keyHash      String    @unique @map("key_hash")
+  keyPrefix    String    @map("key_prefix")
+  publicToken  String    @unique @default(cuid()) @map("public_token")
+  creditsLimit Int       @default(5000) @map("credits_limit")
+  creditsUsed  Int       @default(0) @map("credits_used")
+  status       String    @default("active") // active, paused, blocked, expired
+  expiresAt    DateTime  @map("expires_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  client       Client?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  requestLogs  RequestLog[]
+
+  @@index([clientId])
+  @@map("client_keys")
+}
+
+model RequestLog {
+  id           String   @id @default(cuid())
+  clientKeyId  String   @map("client_key_id")
+  kiroKeyId    String   @map("kiro_key_id")
+  model        String?
+  endpoint     String
+  statusCode   Int      @map("status_code")
+  tokensInput  Int?     @map("tokens_input")
+  tokensOutput Int?     @map("tokens_output")
+  durationMs   Int      @map("duration_ms")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  clientKey    ClientKey @relation(fields: [clientKeyId], references: [id], onDelete: Cascade)
+  kiroKey      KiroKey   @relation(fields: [kiroKeyId], references: [id], onDelete: Cascade)
+
+  @@index([clientKeyId])
+  @@index([kiroKeyId])
+  @@index([createdAt])
+  @@map("request_logs")
+}
