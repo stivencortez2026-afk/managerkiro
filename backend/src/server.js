@@ -1,5 +1,8 @@
+import { fileURLToPath } from 'url';
+import path from 'path';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
 import bcrypt from 'bcrypt';
 import { PrismaClient } from '@prisma/client';
@@ -14,6 +17,9 @@ import clientAuthRoutes from './routes/client-auth.js';
 import anthropicProxy from './proxy/anthropic.js';
 import publicUsageRoutes from './routes/public-usage.js';
 import { startExpirationJob } from './services/expiration.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const prisma = new PrismaClient();
 const fastify = Fastify({ logger: true });
@@ -39,6 +45,20 @@ await fastify.register(anthropicProxy);
 await fastify.register(publicUsageRoutes);
 
 fastify.get('/health', async () => ({ status: 'ok', timestamp: new Date().toISOString() }));
+
+const publicDir = path.join(__dirname, '..', 'public');
+await fastify.register(fastifyStatic, {
+  root: publicDir,
+  prefix: '/',
+  wildcard: false,
+});
+
+fastify.setNotFoundHandler(async (request, reply) => {
+  if (request.url.startsWith('/api') || request.url.startsWith('/v1')) {
+    return reply.code(404).send({ error: 'Not found' });
+  }
+  return reply.sendFile('index.html');
+});
 
 async function seedAdmin() {
   const existing = await prisma.admin.findUnique({ where: { username: 'admin' } });
